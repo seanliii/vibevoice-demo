@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VibeVoice Demo — AI 语音角色扮演器</title>
+<style>
+  :root{--bg:#0f0f23;--card:#1a1a2e;--accent:#e94560;--text:#eee;--muted:#888;--border:#2a2a40;}
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px;}
+  h1{font-size:2rem;margin-bottom:6px;background:linear-gradient(90deg,#e94560,#ff6b6b);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+  .subtitle{color:var(--muted);font-size:0.9rem;margin-bottom:24px;}
+  .container{width:100%;max-width:720px;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px;}
+  .role-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px;}
+  .role-btn{background:var(--bg);border:2px solid var(--border);border-radius:12px;padding:16px;cursor:pointer;transition:all .2s;text-align:center;}
+  .role-btn:hover{border-color:var(--accent);transform:translateY(-2px);}
+  .role-btn.active{border-color:var(--accent);background:rgba(233,69,96,0.1);}
+  .role-emoji{font-size:2rem;margin-bottom:6px;}
+  .role-name{font-weight:600;font-size:0.95rem;}
+  .role-desc{font-size:0.75rem;color:var(--muted);margin-top:4px;}
+  textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;color:var(--text);font-size:1rem;resize:vertical;min-height:80px;}
+  .btn-row{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;}
+  button{padding:12px 24px;border:none;border-radius:10px;font-size:0.95rem;cursor:pointer;transition:opacity .2s;}
+  .btn-primary{background:var(--accent);color:#fff;}
+  .btn-secondary{background:var(--border);color:var(--text);}
+  button:hover{opacity:0.85;}
+  .output-area{min-height:120px;white-space:pre-wrap;line-height:1.6;font-size:0.95rem;}
+  .output-area .speaker{color:var(--accent);font-weight:600;margin-bottom:6px;}
+  .typing::after{content:'▋';animation:blink 1s infinite;}
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:0;}}
+  .info-bar{display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:var(--muted);margin-top:12px;}
+  .visualizer{display:flex;align-items:center;justify-content:center;height:60px;gap:4px;margin-bottom:16px;}
+  .bar{width:6px;background:var(--accent);border-radius:3px;animation:sound 1s ease-in-out infinite;}
+  .bar:nth-child(1){height:20%;animation-delay:0s;}
+  .bar:nth-child(2){height:40%;animation-delay:0.1s;}
+  .bar:nth-child(3){height:60%;animation-delay:0.2s;}
+  .bar:nth-child(4){height:80%;animation-delay:0.3s;}
+  .bar:nth-child(5){height:100%;animation-delay:0.4s;}
+  .bar:nth-child(6){height:80%;animation-delay:0.5s;}
+  .bar:nth-child(7){height:60%;animation-delay:0.6s;}
+  .bar:nth-child(8){height:40%;animation-delay:0.7s;}
+  .bar:nth-child(9){height:20%;animation-delay:0.8s;}
+  @keyframes sound{0%,100%{transform:scaleY(0.3);}50%{transform:scaleY(1);}}
+  .hidden{display:none;}
+  .footer{text-align:center;color:var(--muted);font-size:0.75rem;margin-top:20px;}
+  .footer a{color:var(--accent);text-decoration:none;}
+  @media(max-width:480px){.role-grid{grid-template-columns:1fr;}h1{font-size:1.5rem;}}
+</style>
+</head>
+<body>
+<h1>🎙️ VibeVoice Demo</h1>
+<p class="subtitle">AI 语音角色扮演器 — 输入文字，让 AI 用不同角色风格「演」出来</p>
+
+<div class="container">
+  <div class="card">
+    <div style="font-weight:600;margin-bottom:10px;">选择角色</div>
+    <div class="role-grid" id="roleGrid"></div>
+  </div>
+
+  <div class="card">
+    <div class="visualizer hidden" id="visualizer">
+      <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+    </div>
+    <textarea id="inputText" placeholder="输入你想让角色说的话... 例如：今天股市大涨，大家心情如何？"></textarea>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="perform()">🎭 开始表演</button>
+      <button class="btn-secondary" onclick="stopSpeech()">⏹ 停止</button>
+      <button class="btn-secondary" onclick="clearAll()">🗑 清空</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="output-area" id="output">等待表演开始...</div>
+    <div class="info-bar">
+      <span>基于 Web Speech API · 纯前端实现</span>
+      <span id="status">就绪</span>
+    </div>
+  </div>
+</div>
+
+<div class="footer">
+  灵感来源：<a href="https://github.com/" target="_blank">微软 VibeVoice</a> · 简化体验版<br>
+  🦐 小蓝虾复刻 · 2026-07-10
+</div>
+
+<script>
+const roles=[
+  {id:'anchor',emoji:'📺',name:'新闻主播',desc:'严肃、专业、字正腔圆',prefix:'各位观众晚上好，现在为您播报：',suffix:'。以上为您带来的最新资讯。',pitch:1.0,rate:0.9},
+  {id:'radio',emoji:'🌙',name:'深夜电台主播',desc:'温柔、低沉、治愈系',prefix:'在这个安静的夜晚，我想对你说：',suffix:'。愿你的梦里也有星光。',pitch:0.85,rate:0.8},
+  {id:'storyteller',emoji:'🏮',name:'古代说书人',desc:'抑扬顿挫、绘声绘色',prefix:'话说那日，正是：',suffix:'。列位看官，您说这事奇也不奇？',pitch:1.1,rate:1.0},
+  {id:'anime',emoji:'🔥',name:'热血动漫角色',desc:'中二、热血、充满能量',prefix:'听好了！我的答案只有一个！那就是——',suffix:'！这就是我们热血沸腾的组合技！',pitch:1.3,rate:1.2},
+  {id:'teacher',emoji:'👩‍🏫',name:'温柔老师',desc:'耐心、亲切、循循善诱',prefix:'同学们，今天我们来聊聊：',suffix:'。有任何问题，随时来问我哦。',pitch:1.05,rate:0.95},
+  {id:'boss',emoji:'💼',name:'霸道总裁',desc:'强势、直接、不容置疑',prefix:'我给你三十秒，听好了：',suffix:'。这是命令，不需要理由。',pitch:0.9,rate:1.1}
+];
+
+let currentRole=roles[0];
+let synth=window.speechSynthesis;
+let utterance=null;
+
+function init(){
+  const grid=document.getElementById('roleGrid');
+  roles.forEach(r=>{
+    const btn=document.createElement('div');
+    btn.className='role-btn'+(r.id===currentRole.id?' active':'');
+    btn.innerHTML='<div class="role-emoji">'+r.emoji+'</div><div class="role-name">'+r.name+'</div><div class="role-desc">'+r.desc+'</div>';
+    btn.onclick=()=>{currentRole=r;document.querySelectorAll('.role-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');};
+    grid.appendChild(btn);
+  });
+}
+
+function perform(){
+  const text=document.getElementById('inputText').value.trim();
+  if(!text){alert('先输入内容！');return;}
+  const fullText=currentRole.prefix+text+currentRole.suffix;
+  document.getElementById('output').innerHTML='<div class="speaker">'+currentRole.emoji+' '+currentRole.name+'</div><span class="typing">'+fullText+'</span>';
+  document.getElementById('status').textContent='表演中...';
+  document.getElementById('visualizer').classList.remove('hidden');
+  speak(fullText,currentRole.pitch,currentRole.rate);
+}
+
+function speak(text,pitch,rate){
+  if(!synth){alert('浏览器不支持语音合成');return;}
+  synth.cancel();
+  utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang='zh-CN';
+  utterance.pitch=pitch;
+  utterance.rate=rate;
+  utterance.onend=()=>{document.getElementById('status').textContent='表演完毕';document.getElementById('visualizer').classList.add('hidden');};
+  utterance.onerror=()=>{document.getElementById('status').textContent='播放出错';document.getElementById('visualizer').classList.add('hidden');};
+  synth.speak(utterance);
+}
+
+function stopSpeech(){if(synth){synth.cancel();document.getElementById('visualizer').classList.add('hidden');document.getElementById('status').textContent='已停止';}}
+function clearAll(){document.getElementById('inputText').value='';document.getElementById('output').textContent='等待表演开始...';stopSpeech();}
+
+init();
+</script>
+</body>
+</html>
